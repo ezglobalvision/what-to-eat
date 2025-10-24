@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>今天呷啥？(台灣味限定)</title>
+    <!-- 引入 Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: 思源宋體 TC Bold (用於標題), 思源黑體 TC (用於內文) --><link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 引入 Tone.js (用於音效) --><script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <style>
+        /* 定義 Tailwind 顏色與字體 */
+        :root {
+            --color-primary: #8B4513; /* 深棕色，類似茶色 */
+            --color-secondary: #D2B48C; /* 淺棕色，背景常用 */
+            --color-accent: #A0522D; /* 赤褐色，點綴色 */
+            --color-text-dark: #333333; /* 深灰文字 */
+            --color-text-light: #F5F5DC; /* 米白文字 */
+            --color-highlight: #CD5C5C; /* 磚紅色，活動色 */
+        }
+        body {
+            font-family: 'Noto Sans TC', sans-serif; /* 預設使用思源黑體 */
+            background-color: var(--color-secondary); /* 淺棕背景 */
+        }
+        h1, h2 {
+            font-family: 'Noto Serif TC', serif; /* 標題使用思源宋體 */
+        }
+
+        /* 自定義按鈕樣式 */
+        .btn-primary {
+            @apply px-5 py-3 rounded-lg font-bold shadow-md transition-all duration-300 transform hover:scale-105;
+            background-color: var(--color-highlight);
+            color: var(--color-text-light);
+            border: 2px solid var(--color-accent);
+        }
+        .btn-secondary {
+            @apply px-4 py-2 rounded-md font-semibold transition-colors duration-200;
+            background-color: var(--color-primary);
+            color: var(--color-text-light);
+            border: 1px solid var(--color-accent);
+        }
+        .btn-remove {
+            @apply text-sm text-red-600 hover:text-red-800 transition-colors duration-200;
+        }
+
+        /* 轉盤指針樣式 */
+        .pointer {
+            width: 0;
+            height: 0;
+            border-left: 15px solid transparent;
+            border-right: 15px solid transparent;
+            border-top: 30px solid var(--color-highlight); /* 紅色指針 */
+            position: absolute;
+            top: -30px; /* 放在轉盤正上方 */
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            transition: transform 0.3s ease;
+        }
+        .spinning .pointer {
+            transform: translateX(-50%) scale(1.1) translateY(-5px);
+        }
+
+        /* 牌匾樣式 */
+        .plaque-frame {
+            position: relative;
+            padding: 0.75rem 1.5rem;
+            border: 3px solid var(--color-primary);
+            border-radius: 8px;
+            background-color: var(--color-text-light);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .plaque-frame::before,
+        .plaque-frame::after {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border: 1px dashed var(--color-accent); /* 內部虛線框 */
+            top: 0;
+            left: 0;
+            box-sizing: border-box;
+            border-radius: 8px;
+            transform: scale(0.95); /* 稍微縮小形成內縮效果 */
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-4">
+
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-6 md:p-8 text-center" style="background-color: var(--color-text-light); color: var(--color-text-dark);">
+        
+        <!-- 標題區塊，採用牌匾風格 --><div class="plaque-frame mb-6">
+            <h1 class="text-4xl md:text-5xl font-bold" style="color: var(--color-primary);">今天呷啥？</h1>
+            <p class="text-md md:text-lg mt-2" style="color: var(--color-accent);">專治選擇困難症候群</p>
+        </div>
+
+        <!-- 轉盤容器 --><div id="wheel-container" class="relative w-72 h-72 md:w-80 md:h-80 mx-auto mb-6">
+            <div class="pointer"></div>
+            <canvas id="wheelCanvas" width="320" height="320" class="w-full h-full rounded-full shadow-inner" style="border: 4px solid var(--color-primary);"></canvas>
+            
+            <!-- 轉動按鈕 (放在中間) --><button id="spinButton" class="absolute inset-0 m-auto w-24 h-24 rounded-full text-xl font-bold shadow-lg
+                           flex items-center justify-center btn-primary"
+                           style="background-color: var(--color-highlight); border-color: var(--color-primary);">
+                轉吧！
+            </button>
+        </div>
+
+        <!-- 結果顯示 --><div id="resultBox" class="text-2xl font-bold h-10 mb-4 flex items-center justify-center transition-colors duration-300" style="color: var(--color-primary);">
+            <!-- 結果會顯示在這裡 --></div>
+
+        <!-- 神之搜尋：Google Maps 連結容器 --><div id="mapLinkContainer" class="h-16 flex items-center justify-center mb-6">
+            <!-- Google Maps 連結會顯示在這裡 --></div>
+
+        <!-- 選項管理 --><div class="text-left p-4 rounded-lg" style="background-color: var(--color-secondary); border: 1px solid var(--color-primary);">
+            <h2 class="text-xl font-bold mb-3" style="color: var(--color-primary);">我的口袋美食</h2>
+            <div class="flex gap-2 mb-3">
+                <input type="text" id="optionInput" placeholder="新增選項 (例如: 珍珠奶茶)" 
+                       class="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2" 
+                       style="border-color: var(--color-primary); background-color: var(--color-text-light); color: var(--color-text-dark); focus:ring-color: var(--color-accent);">
+                <button id="addButton" class="btn-secondary" style="background-color: var(--color-primary); border-color: var(--color-accent);">
+                    新增
+                </button>
+            </div>
+            <ul id="optionsList" class="list-disc list-inside max-h-40 overflow-y-auto pr-2" style="color: var(--color-text-dark);">
+                <!-- 選項會動態加入這裡 --></ul>
+        </div>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM 元素選擇器 ---
+            const canvas = document.getElementById('wheelCanvas');
+            const spinButton = document.getElementById('spinButton');
+            const resultBox = document.getElementById('resultBox');
+            const optionInput = document.getElementById('optionInput');
+            const addButton = document.getElementById('addButton');
+            const optionsList = document.getElementById('optionsList');
+            const wheelContainer = document.getElementById('wheel-container');
+            const mapLinkContainer = document.getElementById('mapLinkContainer');
+            const ctx = canvas.getContext('2d');
+            
+            // --- Canvas 設定 ---
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.scale(dpr, dpr);
+            const size = rect.width; 
+            const center = size / 2;
+            
+            // --- 資料持久化 (localStorage) ---
+            const STORAGE_KEY = 'whatToEatOptionsPro';
+            let defaultOptions = [
+                '牛肉麵', '滷肉飯', '鹹酥雞', '火鍋', '便利商店', '水餃', 
+                '義大利麵', '韓式', '日式', '泰式', '速食店', '吃土吧', '吃你', '老闆推薦'
+            ];
+            let options = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultOptions;
+            
+            // --- 轉盤狀態變數 ---
+            let startAngle = 0;
+            let spinTimeout = null;
+            let spinAngleStart = 0;
+            let spinTime = 0;
+            let spinTimeTotal = 0;
+            let isSpinning = false;
+
+            // --- 音效準備 ---
+            let soundsReady = false;
+            // 轉動音效
+            const clickSound = new Tone.Sampler({
+                urls: {
+                    C4: "click.mp3", // 假設有一個 click.mp3 檔案
+                },
+                baseUrl: "https://tonejs.github.io/audio/salamander/", // Tone.js 提供的範例音源
+                onload: () => {
+                    // console.log("Click sound loaded");
+                }
+            }).toDestination();
+            // 轉盤停止音效
+            const successSound = new Tone.Synth({
+                oscillator: { type: "sine" },
+                envelope: { attack: 0.05, decay: 0.3, sustain: 0.1, release: 0.5 }
+            }).toDestination();
+
+            // 轉盤區塊顏色 (台灣復古風格配色)
+            const colors = [
+                "#FDE68A", /* 淺黃 */
+                "#FCA5A5", /* 淺紅 */
+                "#A7F3D0", /* 淺綠 */
+                "#BFDBFE", /* 淺藍 */
+                "#FBCFE8", /* 淺粉 */
+                "#D8B4FE", /* 淺紫 */
+                "#FDBA74", /* 淺橙 */
+                "#99F6E4"  /* 淺青 */
+            ];
+
+            // --- 輔助函數：更新選項清單並儲存 ---
+            function updateOptionsList() {
+                optionsList.innerHTML = '';
+                options.forEach((option, index) => {
+                    const li = document.createElement('li');
+                    li.className = 'flex justify-between items-center mb-1';
+                    
+                    const span = document.createElement('span');
+                    span.textContent = option;
+                    li.appendChild(span);
+                    
+                    const removeButton = document.createElement('button');
+                    removeButton.textContent = '移除';
+                    removeButton.className = 'btn-remove'; // 使用自定義移除按鈕樣式
+                    removeButton.onclick = () => {
+                        options.splice(index, 1);
+                        updateOptionsList(); 
+                        drawWheel();
+                    };
+                    li.appendChild(removeButton);
+                    
+                    optionsList.appendChild(li);
+                });
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(options));
+            }
+
+            // --- 輔助函數：繪製轉盤 ---
+            function drawWheel() {
+                const arcSize = (2 * Math.PI) / options.length;
+                ctx.clearRect(0, 0, size, size);
+                
+                options.forEach((option, i) => {
+                    const angle = startAngle + i * arcSize;
+                    const color = colors[i % colors.length];
+                    
+                    ctx.beginPath();
+                    ctx.fillStyle = color;
+                    ctx.moveTo(center, center);
+                    ctx.arc(center, center, center - 5, angle, angle + arcSize, false);
+                    ctx.lineTo(center, center);
+                    ctx.fill();
+                    
+                    // 繪製文字
+                    ctx.save();
+                    ctx.fillStyle = '#8B4513'; // 深棕色文字 (修正：直接使用 HEX 色碼)
+                    ctx.font = 'bold 16px "Noto Sans TC", sans-serif'; // 字體調整
+                    ctx.translate(center + Math.cos(angle + arcSize / 2) * (center * 0.7),
+                                  center + Math.sin(angle + arcSize / 2) * (center * 0.7));
+                    ctx.rotate(angle + arcSize / 2 + Math.PI / 2);
+                    
+                    ctx.fillText(option, -ctx.measureText(option).width / 2, 0);
+                    ctx.restore();
+                });
+            }
+
+            // --- 輔助函數：轉動動畫 ---
+            function rotateWheel() {
+                spinTime += 30; 
+                if(spinTime >= spinTimeTotal) {
+                    stopRotateWheel();
+                    return;
+                }
+                
+                const spinAngle = spinAngleStart - easeOut(spinTime, 0, spinAngleStart, spinTimeTotal);
+                startAngle += (spinAngle * Math.PI / 180);
+                drawWheel();
+                
+                // 播放轉動音效
+                if (soundsReady && spinTime % 120 < 30) { 
+                   clickSound.triggerAttackRelease("C4", "16n"); // C4 音高，16分音符長度
+                }
+
+                spinTimeout = requestAnimationFrame(rotateWheel);
+            }
+
+            // --- 輔助函數：啟動轉動 ---
+            async function spin() {
+                if (isSpinning) return;
+
+                // 處理瀏覽器音效限制
+                if (!soundsReady && Tone.context.state !== 'running') {
+                    try {
+                        await Tone.start();
+                        console.log('AudioContext started!');
+                        soundsReady = true;
+                        // 嘗試預載入音效 (雖然 Tone.Sampler 會在第一次播放時載入)
+                        clickSound.triggerAttackRelease("C4", "32n", "+0.01"); 
+                        successSound.triggerAttackRelease("C5", "32n", "+0.02");
+                    } catch (e) {
+                        console.error('Failed to start AudioContext', e);
+                    }
+                }
+                
+                isSpinning = true;
+                resultBox.classList.remove('text-red-500'); // 清除錯誤狀態
+                resultBox.textContent = '決定中...';
+                mapLinkContainer.innerHTML = ''; 
+                wheelContainer.classList.add('spinning');
+                
+                spinAngleStart = Math.random() * 10 + 10; 
+                spinTime = 0;
+                spinTimeTotal = Math.random() * 3000 + 4000; 
+                
+                rotateWheel();
+            }
+
+            // --- 輔助函數：停止轉動並顯示結果 ---
+            function stopRotateWheel() {
+                cancelAnimationFrame(spinTimeout);
+                isSpinning = false;
+                wheelContainer.classList.remove('spinning');
+                
+                const degrees = startAngle * 180 / Math.PI + 90;
+                const arcd = (2 * Math.PI) / options.length * 180 / Math.PI;
+                const index = Math.floor((360 - degrees % 360) / arcd);
+                
+                const result = options[index];
+                
+                // 播放成功音效
+                if(soundsReady) {
+                    successSound.triggerAttackRelease("G4", "0.5"); // G4 音高，0.5秒長
+                }
+
+                // 處理幽默選項
+                if (result === '吃土吧' || result === '吃土') {
+                    resultBox.textContent = '...好吧，您說的都對。下次記得選別的。';
+                    resultBox.style.color = 'var(--color-highlight)'; // 修正：加上引號
+                    mapLinkContainer.innerHTML = ''; 
+                    return;
+                }
+                if (result === '吃你') {
+                    resultBox.textContent = '...？(⁄ ⁄•⁄ω⁄•⁄ ⁄) 這題超綱了！';
+                    resultBox.style.color = 'var(--color-highlight)'; // 修正：加上引號
+                    mapLinkContainer.innerHTML = ''; 
+                    return;
+                }
+                 if (result === '老闆推薦') {
+                    resultBox.textContent = '就...聽老闆的吧！問就是了。';
+                    resultBox.style.color = 'var(--color-primary)'; // 修正：加上引號
+                    mapLinkContainer.innerHTML = ''; 
+                    return;
+                }
+
+                resultBox.textContent = `就決定是「${result}」了！`;
+                resultBox.style.color = 'var(--color-primary)'; // 修正：加上引號
+
+                // --- ★ 神之搜尋：Google Maps 連結 ★ ---
+                const searchQuery = `附近的 ${result} (台灣五百碗 OR 米其林 OR 4星好評 OR 在地小吃)`;
+                const query = encodeURIComponent(searchQuery);
+                const mapUrl = `https://www.google.com/maps/search/?api=1&query=${query}`;
+                
+                mapLinkContainer.innerHTML = `
+                    <a href="${mapUrl}" target="_blank" 
+                       class="inline-flex items-center justify-center btn-primary animate-pulse"
+                       style="background-color: var(--color-highlight); border-color: var(--color-primary);">
+                        <svg class="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path></svg>
+                        ${result === '便利商店' ? '幫我找最近的便利商店' : `在地圖尋找「${result}」好評店家！`}
+                    </a>
+                `;
+            }
+
+            // --- 緩動函數 (Ease-out) ---
+            function easeOut(t, b, c, d) {
+                t /= d;
+                t--;
+                return c * (t * t * t + 1) + b;
+            }
+
+            // --- 顯示錯誤訊息的輔助函數 ---
+            function showError(message) {
+                resultBox.textContent = message;
+                resultBox.style.color = 'var(--color-highlight)'; // 修正：加上引號
+                
+                setTimeout(() => {
+                    if (resultBox.textContent === message) {
+                        resultBox.textContent = '';
+                        resultBox.style.color = 'var(--color-primary)'; // 修正：加上引號
+                    }
+                }, 2500); 
+            }
+
+            // --- 事件監聽 ---
+            spinButton.addEventListener('click', spin);
+            
+            addButton.addEventListener('click', () => {
+                resultBox.classList.remove('text-red-500'); 
+                resultBox.textContent = '';
+                mapLinkContainer.innerHTML = ''; 
+
+                const newOption = optionInput.value.trim();
+                if (newOption && !options.includes(newOption)) {
+                    options.push(newOption);
+                    optionInput.value = '';
+                    updateOptionsList(); 
+                    drawWheel();
+                } else if (options.includes(newOption)) {
+                    showError("這個選項已經在清單中了！");
+                }
+            });
+            
+            optionInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    addButton.click();
+                }
+            });
+
+            // --- 初始化 ---
+            updateOptionsList();
+            drawWheel();
+        });
+    </script>
+</body>
+</html>
+
